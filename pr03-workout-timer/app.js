@@ -19,8 +19,8 @@ function createWorkoutPlan(rounds, workSeconds, restSeconds) {
     // 4. Add a work step for every round
     steps.push({
       type: 'work',
-      duration: workSeconds,
-      round: i
+      round: i,
+      duration: workSeconds
     });
     totalDuration += workSeconds;
 
@@ -28,28 +28,29 @@ function createWorkoutPlan(rounds, workSeconds, restSeconds) {
     if (restSeconds > 0 && i < rounds) {
       steps.push({
         type: 'rest',
-        duration: restSeconds,
-        round: i
+        round: i,
+        duration: restSeconds
       });
       totalDuration += restSeconds;
     }
   }
 
-  // 6. Return successful result object
+  // 6. Return successful result object matching contract.md
   return {
     ok: true,
+    rounds,
+    workSeconds,
+    restSeconds,
     steps,
     totalDuration
   };
 }
 
 function formatDuration(totalSeconds) {
-  // Validate totalSeconds or handle non-numbers gracefully if needed
   if (typeof totalSeconds !== 'number' || !Number.isFinite(totalSeconds) || totalSeconds < 0) {
     return '00:00';
   }
 
-  // 6. Implement formatDuration with division, remainder, and padStart
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
