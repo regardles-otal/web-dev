@@ -28,6 +28,17 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function findActionTarget(rawTarget, root) {
+  let node = rawTarget;
+  while (node && node !== root) {
+    if (typeof node.getAttribute === 'function' && node.getAttribute('data-action')) {
+      return node;
+    }
+    node = node.parentNode || node.parentElement || null;
+  }
+  return null;
+}
+
 function renderError(root, message) {
   root.innerHTML = `
     <div class="quiz-error" role="alert">
@@ -43,7 +54,7 @@ function renderCompleted(root, state) {
     <section class="quiz-card" aria-live="polite">
       <p class="quiz-progress">Completed</p>
       <h2>Quiz Results</h2>
-      <p class="score">${state.score} / ${total}</p>
+      <p class="score">Score: ${state.score} / ${total}</p>
       <p>You answered ${state.score} out of ${total} questions correctly.</p>
       <button type="button" class="primary" data-action="restart">
         Restart Quiz
@@ -155,13 +166,12 @@ export function mountQuiz(root, questions = defaultQuestions) {
   }
 
   function handleRootClick(event) {
-    const rawTarget = event.target;
-    const target =
-      rawTarget && typeof rawTarget.closest === 'function'
-        ? rawTarget.closest('[data-action]')
-        : null;
+    const target = findActionTarget(event.target, root);
+    if (!target) {
+      return;
+    }
 
-    if (!target || !root.contains(target)) {
+    if (target.disabled || (typeof target.hasAttribute === 'function' && target.hasAttribute('disabled'))) {
       return;
     }
 
@@ -202,7 +212,7 @@ if (typeof document !== 'undefined') {
     }
   };
 
-  if (document.readyState === 'loading') {
+  if (document.readyState === 'loading' && typeof document.addEventListener === 'function') {
     document.addEventListener('DOMContentLoaded', autoMount, { once: true });
   } else {
     autoMount();
