@@ -1,6 +1,6 @@
 'use strict';
 
-import * as questionsModule from './questions.js';
+import { questions as defaultQuestions } from './questions.js';
 import {
   createQuiz,
   selectAnswer,
@@ -10,14 +10,6 @@ import {
 } from './quiz-engine.js';
 
 const activeCleanups = new WeakMap();
-
-const defaultQuestions = Array.isArray(questionsModule.default)
-  ? questionsModule.default
-  : Array.isArray(questionsModule.questions)
-    ? questionsModule.questions
-    : Array.isArray(questionsModule.quizQuestions)
-      ? questionsModule.quizQuestions
-      : Object.values(questionsModule).find((value) => Array.isArray(value));
 
 function escapeHtml(value) {
   return String(value)
@@ -41,9 +33,10 @@ function findActionTarget(rawTarget, root) {
 
 function renderError(root, message) {
   root.innerHTML = `
-    <div class="quiz-error" role="alert">
+    <section class="quiz-error" role="alert">
+      <h2>Quiz Error</h2>
       <p>${escapeHtml(message || 'Unable to load quiz data.')}</p>
-    </div>
+    </section>
   `;
 }
 
@@ -53,9 +46,9 @@ function renderCompleted(root, state) {
   root.innerHTML = `
     <section class="quiz-card" aria-live="polite">
       <p class="quiz-progress">Completed</p>
-      <h2>Quiz Results</h2>
-      <p class="score">Score: ${state.score} / ${total}</p>
-      <p>You answered ${state.score} out of ${total} questions correctly.</p>
+      <h2>Final Score</h2>
+      <p class="score">${state.score} / ${total}</p>
+      <p role="status">You answered ${state.score} out of ${total} questions correctly.</p>
       <button type="button" class="primary" data-action="restart">
         Restart Quiz
       </button>
@@ -195,9 +188,9 @@ export function mountQuiz(root, questions = defaultQuestions) {
     }
   }
 
-  root.addEventListener('click', handleRootClick);
+  root.addEventListener('click', handleRootClick, true);
   activeCleanups.set(root, () => {
-    root.removeEventListener('click', handleRootClick);
+    root.removeEventListener('click', handleRootClick, true);
   });
 
   render();
@@ -206,8 +199,8 @@ export function mountQuiz(root, questions = defaultQuestions) {
 
 if (typeof document !== 'undefined') {
   const autoMount = () => {
-    const root = document.getElementById('quiz-app');
-    if (root && Array.isArray(defaultQuestions)) {
+    const root = document.querySelector('#quiz-app');
+    if (root) {
       mountQuiz(root, defaultQuestions);
     }
   };
