@@ -1,5 +1,6 @@
 'use strict';
 
+import * as questionsModule from './questions.js';
 import {
   createQuiz,
   selectAnswer,
@@ -9,6 +10,14 @@ import {
 } from './quiz-engine.js';
 
 const activeCleanups = new WeakMap();
+
+const defaultQuestions = Array.isArray(questionsModule.default)
+  ? questionsModule.default
+  : Array.isArray(questionsModule.questions)
+    ? questionsModule.questions
+    : Array.isArray(questionsModule.quizQuestions)
+      ? questionsModule.quizQuestions
+      : Object.values(questionsModule).find((value) => Array.isArray(value));
 
 function escapeHtml(value) {
   return String(value)
@@ -29,35 +38,16 @@ function renderError(root, message) {
 
 function renderCompleted(root, state) {
   const total = state.questions.length;
-  const reviewItems = state.questions
-    .map((question, index) => {
-      const record = state.answers.find((item) => item.questionId === question.id);
-      const chosenAnswer = question.answers.find((ans) => ans.id === record?.answerId);
-      const correctAnswer = question.answers.find((ans) => ans.id === question.correctAnswerId);
-      const isCorrect = Boolean(record?.isCorrect);
-
-      return `
-        <li class="quiz-summary-item ${isCorrect ? 'is-correct' : 'is-incorrect'}">
-          <p><strong>${index + 1}. ${escapeHtml(question.text)}</strong></p>
-          <p>Your answer: ${escapeHtml(chosenAnswer ? chosenAnswer.text : 'None')} (${isCorrect ? 'Correct' : 'Incorrect'})</p>
-          ${isCorrect ? '' : `<p>Correct answer: ${escapeHtml(correctAnswer ? correctAnswer.text : '')}</p>`}
-        </li>
-      `;
-    })
-    .join('');
 
   root.innerHTML = `
-    <section class="quiz-card quiz-completed" aria-live="polite">
-      <h2>Quiz Completed</h2>
-      <p class="quiz-score">Score: <strong>${state.score} / ${total}</strong></p>
-      <ul class="quiz-summary-list">
-        ${reviewItems}
-      </ul>
-      <div class="quiz-actions">
-        <button type="button" class="quiz-btn quiz-btn-primary" data-action="restart">
-          Restart Quiz
-        </button>
-      </div>
+    <section class="quiz-card" aria-live="polite">
+      <p class="quiz-progress">Completed</p>
+      <h2>Quiz Results</h2>
+      <p class="score">${state.score} / ${total}</p>
+      <p>You answered ${state.score} out of ${total} questions correctly.</p>
+      <button type="button" class="primary" data-action="restart">
+        Restart Quiz
+      </button>
     </section>
   `;
 }
@@ -75,19 +65,12 @@ function renderActiveQuestion(root, state) {
   const answersMarkup = question.answers
     .map((answer) => {
       const isSelected = state.selectedAnswerId === answer.id;
-      const isCorrectChoice = isReview && answer.id === question.correctAnswerId;
-      const isWrongSelection = isReview && isSelected && !isCorrectChoice;
-
-      const classes = ['quiz-option'];
-      if (isSelected) classes.push('is-selected');
-      if (isCorrectChoice) classes.push('is-correct');
-      if (isWrongSelection) classes.push('is-incorrect');
 
       return `
         <button
           type="button"
+          class="answer"
           role="radio"
-          class="${classes.join(' ')}"
           aria-checked="${isSelected ? 'true' : 'false'}"
           data-action="select-answer"
           data-answer-id="${escapeHtml(answer.id)}"
@@ -101,26 +84,26 @@ function renderActiveQuestion(root, state) {
 
   const feedbackMarkup = isReview
     ? `
-      <div class="quiz-feedback ${latestRecord?.isCorrect ? 'is-correct' : 'is-incorrect'}" role="status" aria-live="polite">
+      <p class="feedback ${latestRecord?.isCorrect ? 'correct' : 'incorrect'}" role="status" aria-live="polite">
         ${
           latestRecord?.isCorrect
             ? `Correct! "${escapeHtml(correctAnswer ? correctAnswer.text : '')}" is right.`
             : `Incorrect. Correct answer: "${escapeHtml(correctAnswer ? correctAnswer.text : '')}".`
         }
-      </div>
+      </p>
     `
     : '';
 
-  const primaryActionMarkup = isReview
+  const actionButtonMarkup = isReview
     ? `
-      <button type="button" class="quiz-btn quiz-btn-primary" data-action="next">
-        ${isLastQuestion ? 'Next: View Results' : 'Next Question'}
+      <button type="button" class="primary" data-action="next">
+        ${isLastQuestion ? 'Finish Quiz' : 'Next Question'}
       </button>
     `
     : `
       <button
         type="button"
-        class="quiz-btn quiz-btn-primary"
+        class="primary"
         data-action="submit"
         ${state.selectedAnswerId === null ? 'disabled' : ''}
       >
@@ -130,30 +113,21 @@ function renderActiveQuestion(root, state) {
 
   root.innerHTML = `
     <section class="quiz-card">
-      <header class="quiz-header">
-        <p class="quiz-progress">Question ${currentNumber} / ${total}</p>
-        <p class="quiz-running-score">Score: ${state.score}</p>
-      </header>
+      <p class="quiz-progress">Question ${currentNumber} / ${total}</p>
+      <h2 id="quiz-question-title">${escapeHtml(question.text)}</h2>
 
-      <h2 id="quiz-question-heading" class="quiz-question">${escapeHtml(question.text)}</h2>
-
-      <div class="quiz-options" role="radiogroup" aria-labelledby="quiz-question-heading">
+      <div class="answers" role="radiogroup" aria-labelledby="quiz-question-title">
         ${answersMarkup}
       </div>
 
       ${feedbackMarkup}
 
-      <div class="quiz-actions">
-        ${primaryActionMarkup}
-        <button type="button" class="quiz-btn quiz-btn-secondary" data-action="restart">
-          Restart Quiz
-        </button>
-      </div>
+      ${actionButtonMarkup}
     </section>
   `;
 }
 
-export function mountQuiz(root, questions) {
+export function mountQuiz(root, questions = defaultQuestions) {
   if (!root || typeof root !== 'object' || typeof root.addEventListener !== 'function') {
     return { ok: false, message: 'A valid root DOM element is required.' };
   }
@@ -180,7 +154,12 @@ export function mountQuiz(root, questions) {
   }
 
   function handleRootClick(event) {
-    const target = event.target instanceof Element ? event.target.closest('[data-action]') : null;
+    const rawTarget = event.target;
+    const target =
+      rawTarget && typeof rawTarget.closest === 'function'
+        ? rawTarget.closest('[data-action]')
+        : null;
+
     if (!target || !root.contains(target)) {
       return;
     }
@@ -212,4 +191,19 @@ export function mountQuiz(root, questions) {
 
   render();
   return { ok: true };
+}
+
+if (typeof document !== 'undefined') {
+  const autoMount = () => {
+    const root = document.getElementById('quiz-app');
+    if (root && Array.isArray(defaultQuestions)) {
+      mountQuiz(root, defaultQuestions);
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoMount, { once: true });
+  } else {
+    autoMount();
+  }
 }
