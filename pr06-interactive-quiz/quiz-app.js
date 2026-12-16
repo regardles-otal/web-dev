@@ -72,6 +72,7 @@ function renderActiveQuestion(root, state) {
           class="answer"
           role="radio"
           aria-checked="${isSelected ? 'true' : 'false'}"
+          aria-disabled="${isReview ? 'true' : 'false'}"
           data-action="select-answer"
           data-answer-id="${escapeHtml(answer.id)}"
           ${isReview ? 'disabled' : ''}
@@ -97,7 +98,7 @@ function renderActiveQuestion(root, state) {
   const actionButtonMarkup = isReview
     ? `
       <button type="button" class="primary" data-action="next">
-        ${isLastQuestion ? 'Finish Quiz' : 'Next Question'}
+        ${isLastQuestion ? 'Next: View Results' : 'Next Question'}
       </button>
     `
     : `
